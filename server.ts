@@ -233,13 +233,19 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       }),
     });
 
-    const tokenData = (await tokenResp.json()) as {
+    const tokenText = await tokenResp.text();
+    let tokenData: {
       access_token?: string;
       refresh_token?: string;
       expires_in?: number;
       error?: string;
       error_description?: string;
     };
+    try {
+      tokenData = JSON.parse(tokenText);
+    } catch {
+      throw new Error('Invalid response received from Google OAuth token endpoint.');
+    }
 
     if (!tokenResp.ok || !tokenData.access_token) {
       throw new Error(tokenData.error_description || tokenData.error || 'Token exchange failed');
@@ -279,7 +285,7 @@ app.get('/api/youtube/status', resolveWorkspaceOwner, (req: AuthRequest, res) =>
 });
 
 app.post('/api/youtube/sync', resolveWorkspaceOwner, async (req: AuthRequest, res) => {
-  if (!isAllowedRequestOrigin(req.headers.origin)) {
+  if (!isAllowedRequestOrigin(req.headers.origin, req.headers)) {
     res.status(403).json({ error: 'Forbidden origin' });
     return;
   }
@@ -313,7 +319,7 @@ app.post('/api/youtube/sync', resolveWorkspaceOwner, async (req: AuthRequest, re
 });
 
 app.post('/api/youtube/disconnect', resolveWorkspaceOwner, async (req: AuthRequest, res) => {
-  if (!isAllowedRequestOrigin(req.headers.origin)) {
+  if (!isAllowedRequestOrigin(req.headers.origin, req.headers)) {
     res.status(403).json({ error: 'Forbidden origin' });
     return;
   }
@@ -338,7 +344,7 @@ app.post('/api/youtube/disconnect', resolveWorkspaceOwner, async (req: AuthReque
 });
 
 app.post('/api/videos/resolve', resolveWorkspaceOwner, async (req: AuthRequest, res) => {
-  if (!isAllowedRequestOrigin(req.headers.origin)) {
+  if (!isAllowedRequestOrigin(req.headers.origin, req.headers)) {
     res.status(403).json({ error: 'Forbidden origin' });
     return;
   }
@@ -412,7 +418,7 @@ app.get('/api/youtube/channels/search', resolveWorkspaceOwner, async (req: AuthR
 });
 
 app.post('/api/youtube/channels/videos', resolveWorkspaceOwner, async (req: AuthRequest, res) => {
-  if (!isAllowedRequestOrigin(req.headers.origin)) {
+  if (!isAllowedRequestOrigin(req.headers.origin, req.headers)) {
     res.status(403).json({ error: 'Forbidden origin' });
     return;
   }
@@ -458,6 +464,23 @@ app.post('/api/youtube/channels/videos', resolveWorkspaceOwner, async (req: Auth
 
 app.use('/api/cloud', createCloudRouter(resolveWorkspaceOwner));
 
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  void _next;
+  console.error('Unhandled /api error:', err);
+  if (res.headersSent) return;
+  const status =
+    typeof (err as { status?: unknown })?.status === 'number'
+      ? (err as { status: number }).status
+      : 500;
+  const message =
+    err instanceof Error && err.message ? err.message : 'Unexpected server error.';
+  res.status(status).json({ error: message });
+});
+
 async function startServer() {
   const port = Number(process.env['PORT'] || 3000);
   if (process.env['NODE_ENV'] !== 'production') {
@@ -493,7 +516,7 @@ async function startServer() {
       return;
     }
 
-    if (!isAllowedRequestOrigin(req.headers.origin)) {
+    if (!isAllowedRequestOrigin(req.headers.origin, req.headers)) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();
       return;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, updateProfile, type User } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
-import { auth, authFetch, logOut, signInWithGoogle } from './lib/firebase.ts';
+import { auth, authFetch, logOut, readJsonResponse, signInWithGoogle } from './lib/firebase.ts';
 import {
   addNotification,
   addVideosToCollection,
@@ -363,12 +363,12 @@ function ViewSyncWorkspace() {
     try {
       const cfgResp = await fetch('/api/youtube/config-status');
       if (cfgResp.ok) {
-        const cfg = (await cfgResp.json()) as YouTubeConfigStatus;
+        const cfg = await readJsonResponse<YouTubeConfigStatus>(cfgResp);
         setYtConfig(cfg);
       }
       const stResp = await authFetch('/api/youtube/status');
       if (stResp.ok) {
-        const st = (await stResp.json()) as { connected: boolean };
+        const st = await readJsonResponse<{ connected: boolean }>(stResp);
         setOauthSessionConnected(st.connected);
       }
       setSystemHealthy(true);
@@ -439,7 +439,7 @@ function ViewSyncWorkspace() {
         method: 'POST',
         body: JSON.stringify({ maxPages: 50 }),
       });
-      const data = (await resp.json()) as {
+      const data = await readJsonResponse<{
         channel?: {
           channelId: string;
           title: string;
@@ -454,7 +454,7 @@ function ViewSyncWorkspace() {
         truncated?: boolean;
         error?: string;
         needsReconnect?: boolean;
-      };
+      }>(resp);
 
       if (!resp.ok || !data.channel || !data.videos) {
         if (data.needsReconnect) {
@@ -578,12 +578,12 @@ function ViewSyncWorkspace() {
     setConnectingChannel(true);
     try {
       const resp = await authFetch('/api/youtube/auth/url');
-      const data = (await resp.json()) as {
+      const data = await readJsonResponse<{
         url?: string;
         needsSetup?: boolean;
         callbackUrl?: string;
         error?: string;
-      };
+      }>(resp);
 
       if (!resp.ok || !data.url) {
         setConnectingChannel(false);
@@ -614,7 +614,7 @@ function ViewSyncWorkspace() {
         try {
           const stResp = await authFetch('/api/youtube/status');
           if (stResp.ok) {
-            const st = (await stResp.json()) as { connected: boolean };
+            const st = await readJsonResponse<{ connected: boolean }>(stResp);
             if (st.connected) {
               setOauthSessionConnected(true);
               handleSyncChannel();
@@ -787,14 +787,14 @@ function ViewSyncWorkspace() {
       method: 'POST',
       body: JSON.stringify({ urls: [rawUrl] }),
     });
-    const data = (await resp.json()) as {
+    const data = await readJsonResponse<{
       results?: Array<{
         status: string;
         reason?: string;
         video?: Omit<LibraryVideo, 'ownerId' | 'createdAt' | 'updatedAt'>;
       }>;
       error?: string;
-    };
+    }>(resp);
     if (!resp.ok || !data.results?.[0]) {
       showBanner('error', data.error || 'Could not resolve YouTube URL.');
       return;

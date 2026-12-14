@@ -15,7 +15,7 @@ import {
   Users,
   Youtube,
 } from 'lucide-react';
-import { authFetch } from '../lib/firebase.ts';
+import { authFetch, readJsonResponse } from '../lib/firebase.ts';
 import type { LibraryVideo } from '../types/viewsync.ts';
 
 export interface ChannelSearchHit {
@@ -98,14 +98,14 @@ export function ChannelSearchExplorer({
           maxPages: 3,
         }),
       });
-      const data = (await resp.json()) as {
+      const data = await readJsonResponse<{
         channel?: ChannelSearchHit | null;
         videos?: Array<
           Omit<ChannelVideoPayload, 'source'> & { source?: 'channel' | 'external' }
         >;
         nextContinuation?: string | null;
         error?: string;
-      };
+      }>(resp);
 
       if (!resp.ok || !data.videos) {
         throw new Error(data.error || 'Could not load videos for this channel.');
@@ -149,11 +149,11 @@ export function ChannelSearchExplorer({
           maxPages: 3,
         }),
       });
-      const data = (await resp.json()) as {
+      const data = await readJsonResponse<{
         videos?: Array<Omit<ChannelVideoPayload, 'source'>>;
         nextContinuation?: string | null;
         error?: string;
-      };
+      }>(resp);
       if (!resp.ok || !data.videos) {
         throw new Error(data.error || 'Failed to load additional videos.');
       }
@@ -202,10 +202,10 @@ export function ChannelSearchExplorer({
         const resp = await authFetch(
           `/api/youtube/channels/search?q=${encodeURIComponent(trimmed)}`,
         );
-        const data = (await resp.json()) as {
+        const data = await readJsonResponse<{
           channels?: ChannelSearchHit[];
           error?: string;
-        };
+        }>(resp);
         if (!resp.ok || !data.channels) {
           throw new Error(data.error || 'Channel search failed.');
         }

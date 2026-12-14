@@ -7,7 +7,7 @@ import {
   Tv2,
   X,
 } from 'lucide-react';
-import { authFetch } from '../lib/firebase.ts';
+import { authFetch, readJsonResponse } from '../lib/firebase.ts';
 import { extractYouTubeVideoId } from '../lib/youtubeUrl.ts';
 import type { LibraryVideo } from '../types/viewsync.ts';
 
@@ -95,14 +95,14 @@ export function DuplicateVideoModal({
       body: JSON.stringify({ urls: [rawInput] }),
     })
       .then(async (resp) => {
-        const data = (await resp.json()) as {
+        const data = await readJsonResponse<{
           results?: Array<{
             status: string;
             reason?: string;
             video?: Omit<LibraryVideo, 'ownerId' | 'createdAt' | 'updatedAt'>;
           }>;
           error?: string;
-        };
+        }>(resp);
         if (cancelled) return;
         if (!resp.ok || !data.results?.[0]) {
           throw new Error(data.error || 'Could not resolve this YouTube link.');

@@ -100,11 +100,58 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   const user = auth.currentUser;
   const headers = new Headers(init.headers);
   if (user) {
-    const token = await user.getIdToken();
-    headers.set('Authorization', `Bearer ${token}`);
+    try {
+      const token = await user.getIdToken();
+      headers.set('Authorization', `Bearer ${token}`);
+    } catch {
+      // Fall back to session cookie if token retrieval fails transiently
+    }
   }
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(input, { ...init, credentials: 'include', headers });
+
+  const doFetch = () => fetch(input, { ...init, credentials: 'include', headers });
+  const resp = await doFetch();
+
+  // If an upstream proxy returned a transient warmup/502/503/504 or HTML interstitial, retry once
+  const contentType = resp.headers.get('content-type') || '';
+  const isTransientProxyPage =
+    resp.status === 502 ||
+    resp.status === 503 ||
+    resp.status === 504 ||
+    (input.startsWith('/api/') && !contentType.includes('application/json') && resp.status !== 204);
+
+  if (isTransientProxyPage) {
+    await new Promise((r) => setTimeout(r, 900));
+    return doFetch();
+  }
+
+  return resp;
+}
+
+export async function readJsonResponse<T>(resp: Response): Promise<T> {
+  const rawText = await resp.text();
+  if (!rawText) {
+    if (!resp.ok) {
+      throw new Error(`Request failed (HTTP ${resp.status}). Please try again.`);
+    }
+    return {} as T;
+  }
+  try {
+    return JSON.parse(rawText) as T;
+  } catch {
+    if (resp.status === 502 || resp.status === 503 || resp.status === 504) {
+      throw new Error('The ViewSync server is waking up or restarting. Please try again in a second.');
+    }
+    if (resp.status === 403) {
+      throw new Error('Access blocked by preview proxy. Please refresh the page and try again.');
+    }
+    if (resp.status === 401) {
+      throw new Error('Session expired. Please refresh the page and try again.');
+    }
+    throw new Error(
+      `Unexpected non-JSON response from server (HTTP ${resp.status}). Please refresh the page and try again.`,
+    );
+  }
 }

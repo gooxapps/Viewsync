@@ -43,12 +43,32 @@ export function getExpectedOrigin(): string {
   }
 }
 
-export function isAllowedRequestOrigin(originHeader: string | undefined): boolean {
+export function isAllowedRequestOrigin(
+  originHeader: string | undefined,
+  reqHeaders?: Record<string, string | string[] | undefined>,
+): boolean {
   if (!originHeader) return true; // Same-origin fetch without Origin header or server-side call
   const expected = getExpectedOrigin();
   if (originHeader === expected) return true;
   if (process.env['NODE_ENV'] !== 'production' && originHeader.startsWith('http://localhost:')) {
     return true;
+  }
+  if (reqHeaders) {
+    try {
+      const originHost = new URL(originHeader).host.toLowerCase();
+      const rawFwdHost = reqHeaders['x-forwarded-host'];
+      const fwdHost = (Array.isArray(rawFwdHost) ? rawFwdHost[0] : rawFwdHost)
+        ?.split(',')[0]
+        ?.trim()
+        .toLowerCase();
+      const rawHost = reqHeaders['host'];
+      const host = (Array.isArray(rawHost) ? rawHost[0] : rawHost)?.trim().toLowerCase();
+      if (originHost && (originHost === fwdHost || originHost === host)) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
   }
   return false;
 }

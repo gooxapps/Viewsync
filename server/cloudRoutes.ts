@@ -97,7 +97,7 @@ export function createCloudRouter(
   router.use(resolveOwner);
 
   const requireSafeOrigin = (req: Request, res: Response, next: NextFunction) => {
-    if (!isAllowedRequestOrigin(req.headers.origin)) {
+    if (!isAllowedRequestOrigin(req.headers.origin, req.headers)) {
       res.status(403).json({ error: 'Forbidden origin' });
       return;
     }

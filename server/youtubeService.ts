@@ -117,12 +117,18 @@ export async function ensureFreshYouTubeAccessToken(
     }),
   });
 
-  const data = (await resp.json()) as {
+  const rawText = await resp.text();
+  let data: {
     access_token?: string;
     expires_in?: number;
     error?: string;
     error_description?: string;
   };
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    throw new Error('YOUTUBE_REFRESH_INVALID_RESPONSE');
+  }
 
   if (!resp.ok || !data.access_token) {
     throw new Error(data.error_description || data.error || 'YOUTUBE_REFRESH_FAILED');
@@ -145,9 +151,19 @@ async function ytFetchJson<T>(url: string, accessToken?: string): Promise<T> {
     headers['Authorization'] = `Bearer ${accessToken}`;
   }
   const resp = await fetch(url, { headers });
-  const body = (await resp.json()) as T & {
+  const rawText = await resp.text();
+  let body: T & {
     error?: { code?: number; message?: string; errors?: Array<{ reason?: string }> };
   };
+  try {
+    body = JSON.parse(rawText) as T & {
+      error?: { code?: number; message?: string; errors?: Array<{ reason?: string }> };
+    };
+  } catch {
+    const err = new Error(`YouTube API returned a non-JSON response (HTTP ${resp.status}).`);
+    (err as Error & { status?: number }).status = resp.status;
+    throw err;
+  }
   if (!resp.ok) {
     const reason = body?.error?.errors?.[0]?.reason;
     const msg = body?.error?.message || `YouTube API error (${resp.status})`;
@@ -882,6 +898,76 @@ function extractVideosFromBrowseNode(
       return;
     }
 
+    const shortsLockup = obj.shortsLockupViewModel as
+      | {
+          entityId?: string;
+          accessibilityText?: string;
+          onTap?: {
+            innertubeCommand?: {
+              reelWatchEndpoint?: {
+                videoId?: string;
+                thumbnail?: { thumbnails?: Array<{ url?: string }> };
+              };
+            };
+          };
+          overlayMetadata?: {
+            primaryText?: { content?: string };
+            secondRow?: {
+              metadataParts?: Array<{ text?: { content?: string } }>;
+            };
+          };
+          thumbnailViewModel?: {
+            thumbnailViewModel?: {
+              image?: { sources?: Array<{ url?: string }> };
+            };
+          };
+        }
+      | undefined;
+
+    if (shortsLockup && typeof shortsLockup === 'object') {
+      const videoId =
+        shortsLockup.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId ||
+        shortsLockup.entityId?.replace(/^shorts-shelf-item-/, '') ||
+        '';
+      if (/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+        const title =
+          shortsLockup.overlayMetadata?.primaryText?.content ||
+          shortsLockup.accessibilityText?.replace(/,\s*[\d,.]+\s*views?\s*-\s*play Short$/i, '') ||
+          `YouTube Short (${videoId})`;
+        const descParts =
+          shortsLockup.overlayMetadata?.secondRow?.metadataParts
+            ?.map((p) => p.text?.content || '')
+            .filter(Boolean) || [];
+        const thumbSources =
+          shortsLockup.thumbnailViewModel?.thumbnailViewModel?.image?.sources || [];
+        const endpointThumbs =
+          shortsLockup.onTap?.innertubeCommand?.reelWatchEndpoint?.thumbnail?.thumbnails || [];
+        const rawThumb =
+          thumbSources[thumbSources.length - 1]?.url ||
+          thumbSources[0]?.url ||
+          endpointThumbs[endpointThumbs.length - 1]?.url ||
+          endpointThumbs[0]?.url;
+
+        pushVideo({
+          youtubeId: videoId,
+          title: title.slice(0, 300),
+          description: descParts.join(' · ') || 'YouTube Short',
+          channelId,
+          channelTitle,
+          thumbnailUrl:
+            sanitizeYouTubeImageUrl(rawThumb) || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          url: `https://www.youtube.com/watch?v=${videoId}`,
+          duration: '',
+          durationSeconds: 0,
+          publishedAt: '',
+          videoType: 'short',
+          availability: 'available',
+          embeddable: true,
+        });
+      }
+      return;
+    }
+
     for (const val of Object.values(obj)) {
       walk(val);
     }
@@ -991,10 +1077,16 @@ export async function searchYouTubeChannels(
   const results: YouTubeChannelSearchResult[] = [];
   const seenIds = new Set<string>();
 
-  if (parsedInput.channelId || parsedInput.handle) {
+  const candidateHandle =
+    parsedInput.handle ||
+    (!parsedInput.channelId && /^[a-zA-Z0-9._-]{2,64}$/.test(parsedInput.raw)
+      ? `@${parsedInput.raw}`
+      : undefined);
+
+  if (parsedInput.channelId || candidateHandle) {
     const directUrl = parsedInput.channelId
       ? `https://www.youtube.com/channel/${encodeURIComponent(parsedInput.channelId)}/videos`
-      : `https://www.youtube.com/${encodeURIComponent(parsedInput.handle!)}/videos`;
+      : `https://www.youtube.com/${encodeURIComponent(candidateHandle!)}/videos`;
     try {
       const resp = await fetch(directUrl, { headers: YT_WEB_HEADERS });
       if (resp.ok) {
@@ -1014,7 +1106,8 @@ export async function searchYouTubeChannels(
         const meta = data?.metadata?.channelMetadataRenderer;
         if (meta?.externalId && /^UC[a-zA-Z0-9_-]{18,32}$/.test(meta.externalId)) {
           seenIds.add(meta.externalId);
-          const vanityHandle = meta.vanityChannelUrl?.split('/').pop() || parsedInput.handle || '';
+          const vanityHandle =
+            meta.vanityChannelUrl?.split('/').pop() || candidateHandle || '';
           results.push({
             channelId: meta.externalId,
             title: meta.title || vanityHandle || meta.externalId,
@@ -1405,7 +1498,12 @@ export async function fetchPublicChannelVideos(
     );
 
     if (!browseResp.ok) break;
-    const browseJson = (await browseResp.json()) as Record<string, unknown>;
+    let browseJson: Record<string, unknown>;
+    try {
+      browseJson = JSON.parse(await browseResp.text()) as Record<string, unknown>;
+    } catch {
+      break;
+    }
     const extracted = extractVideosFromBrowseNode(
       browseJson,
       channelSummary?.channelId || safeChannelId || '',
@@ -1451,6 +1549,53 @@ export async function fetchPublicChannelVideos(
       }
     } catch {
       // ignore fallback error
+    }
+  }
+
+  if (!options.continuation && collected.length === 0 && (channelSummary?.channelId || safeChannelId)) {
+    const cid = channelSummary?.channelId || safeChannelId!;
+    try {
+      const rssResp = await fetch(
+        `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(cid)}`,
+        { headers: YT_WEB_HEADERS },
+      );
+      if (rssResp.ok) {
+        const xml = await rssResp.text();
+        const entryRegex = /<entry>([\s\S]*?)<\/entry>/g;
+        let match: RegExpExecArray | null;
+        while ((match = entryRegex.exec(xml)) !== null) {
+          const entry = match[1];
+          const vidId = entry.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1]?.trim() || '';
+          if (!/^[a-zA-Z0-9_-]{11}$/.test(vidId) || seenIds.has(vidId)) continue;
+          seenIds.add(vidId);
+          const rawTitle = entry.match(/<title>([\s\S]*?)<\/title>/)?.[1]?.trim() || `YouTube Video (${vidId})`;
+          const decodedTitle = rawTitle
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'");
+          const published = entry.match(/<published>([^<]+)<\/published>/)?.[1]?.trim() || '';
+          const thumb = entry.match(/<media:thumbnail[^>]+url="([^"]+)"/)?.[1] || '';
+          collected.push({
+            youtubeId: vidId,
+            title: decodedTitle.slice(0, 300),
+            description: '',
+            channelId: cid,
+            channelTitle: channelSummary?.title || 'YouTube Channel',
+            thumbnailUrl: sanitizeYouTubeImageUrl(thumb) || `https://i.ytimg.com/vi/${vidId}/hqdefault.jpg`,
+            url: `https://www.youtube.com/watch?v=${vidId}`,
+            duration: '',
+            durationSeconds: 0,
+            publishedAt: published,
+            videoType: 'video',
+            availability: 'available',
+            embeddable: true,
+          });
+        }
+      }
+    } catch {
+      // ignore RSS fallback error
     }
   }
 

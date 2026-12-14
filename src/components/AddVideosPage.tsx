@@ -13,7 +13,7 @@ import {
   Tv2,
   Youtube,
 } from 'lucide-react';
-import { authFetch } from '../lib/firebase.ts';
+import { authFetch, readJsonResponse } from '../lib/firebase.ts';
 import { extractYouTubeVideoId, parseLinkTokens } from '../lib/youtubeUrl.ts';
 import type { LibraryVideo, VideoCollection } from '../types/viewsync.ts';
 import { ChannelSearchExplorer } from './ChannelSearchExplorer.tsx';
@@ -113,7 +113,7 @@ export function AddVideosPage({
           method: 'POST',
           body: JSON.stringify({ urls: chunk }),
         });
-        const data = (await resp.json()) as { results?: ResolveApiItem[]; error?: string };
+        const data = await readJsonResponse<{ results?: ResolveApiItem[]; error?: string }>(resp);
         if (!resp.ok || !data.results) {
           throw new Error(data.error || 'Failed to validate YouTube links.');
         }

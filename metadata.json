@@ -1,0 +1,6 @@
+{
+  "name": "ViewSync",
+  "description": "See More. Sync Better. Advanced YouTube multi-view workspace, channel library manager, and synchronized playback studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

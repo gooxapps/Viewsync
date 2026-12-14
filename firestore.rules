@@ -1,0 +1,404 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidYouTubeId(id) {
+      return id is string && id.size() == 11 && id.matches('^[a-zA-Z0-9_\\-]{11}$');
+    }
+
+    function isValidReqStr(data, field, minLen, maxLen) {
+      return (field in data) && data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen;
+    }
+
+    function isValidOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Entity Validators (mirroring firebase-blueprint.json maxLength & pattern)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'plan', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'plan', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidReqStr(data, 'email', 3, 254)
+        && isValidReqStr(data, 'displayName', 1, 120)
+        && isValidOptStr(data, 'photoURL', 512)
+        && data.plan in ['free', 'pro', 'studio']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConnectedChannel(data, userId) {
+      return data.keys().hasAll(['ownerId', 'channelId', 'title', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'channelId', 'title', 'customUrl', 'thumbnailUrl', 'subscriberCount', 'videoCount', 'uploadsPlaylistId', 'status', 'lastSyncAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.channelId)
+        && isValidReqStr(data, 'title', 1, 200)
+        && isValidOptStr(data, 'customUrl', 120)
+        && isValidOptStr(data, 'thumbnailUrl', 512)
+        && (!('subscriberCount' in data) || (data.subscriberCount is number && data.subscriberCount >= 0))
+        && (!('videoCount' in data) || (data.videoCount is number && data.videoCount >= 0))
+        && isValidOptStr(data, 'uploadsPlaylistId', 64)
+        && data.status in ['connected', 'disconnected', 'error']
+        && (!('lastSyncAt' in data) || data.lastSyncAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLibraryVideo(data, userId) {
+      return data.keys().hasAll(['ownerId', 'youtubeId', 'source', 'title', 'thumbnailUrl', 'url', 'videoType', 'availability', 'embeddable', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'youtubeId', 'source', 'title', 'description', 'channelId', 'channelTitle', 'thumbnailUrl', 'url', 'duration', 'durationSeconds', 'publishedAt', 'videoType', 'availability', 'embeddable', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidYouTubeId(data.youtubeId)
+        && data.source in ['channel', 'external']
+        && isValidReqStr(data, 'title', 1, 300)
+        && isValidOptStr(data, 'description', 2000)
+        && isValidOptStr(data, 'channelId', 64)
+        && isValidOptStr(data, 'channelTitle', 200)
+        && isValidReqStr(data, 'thumbnailUrl', 1, 512)
+        && isValidReqStr(data, 'url', 1, 512)
+        && isValidOptStr(data, 'duration', 24)
+        && (!('durationSeconds' in data) || (data.durationSeconds is number && data.durationSeconds >= 0))
+        && isValidOptStr(data, 'publishedAt', 64)
+        && data.videoType in ['video', 'short', 'live']
+        && data.availability in ['available', 'private', 'deleted', 'non_embeddable']
+        && data.embeddable is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideoCollection(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'preferredLayout', 'videoCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'description', 'preferredLayout', 'videoCount', 'previewThumbnails', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidReqStr(data, 'name', 1, 120)
+        && isValidOptStr(data, 'description', 500)
+        && data.preferredLayout in ['1', '2', '3', '4', '6', '9', '12', 'custom']
+        && data.videoCount is number && data.videoCount >= 0
+        && (!('previewThumbnails' in data) || (data.previewThumbnails is list && data.previewThumbnails.size() <= 4 && (data.previewThumbnails.size() == 0 || (data.previewThumbnails[0] is string && data.previewThumbnails[0].size() <= 512))))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCollectionVideoItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'youtubeId', 'title', 'thumbnailUrl', 'url', 'order', 'addedAt'])
+        && data.keys().hasOnly(['ownerId', 'youtubeId', 'title', 'channelTitle', 'thumbnailUrl', 'duration', 'url', 'order', 'addedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidYouTubeId(data.youtubeId)
+        && isValidReqStr(data, 'title', 1, 300)
+        && isValidOptStr(data, 'channelTitle', 200)
+        && isValidReqStr(data, 'thumbnailUrl', 1, 512)
+        && isValidOptStr(data, 'duration', 24)
+        && isValidReqStr(data, 'url', 1, 512)
+        && data.order is number && data.order >= 0
+        && data.addedAt is timestamp;
+    }
+
+    function isValidSavedWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'layout', 'activePlayerLimit', 'playbackSpeed', 'masterVolume', 'slots', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'layout', 'customColumns', 'activePlayerLimit', 'playbackSpeed', 'masterVolume', 'slots', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidReqStr(data, 'name', 1, 120)
+        && data.layout in ['1', '2', '3', '4', '6', '9', '12', 'custom']
+        && (!('customColumns' in data) || (data.customColumns is number && data.customColumns >= 1 && data.customColumns <= 6))
+        && data.activePlayerLimit is number && data.activePlayerLimit >= 1 && data.activePlayerLimit <= 16
+        && data.playbackSpeed is number && data.playbackSpeed >= 0.25 && data.playbackSpeed <= 2.0
+        && data.masterVolume is number && data.masterVolume >= 0 && data.masterVolume <= 100
+        && data.slots is list && data.slots.size() <= 16 && (data.slots.size() == 0 || data.slots[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidViewingHistoryEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'youtubeId', 'title', 'thumbnailUrl', 'watchedAt'])
+        && data.keys().hasOnly(['ownerId', 'youtubeId', 'title', 'channelTitle', 'thumbnailUrl', 'duration', 'layoutUsed', 'watchedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidYouTubeId(data.youtubeId)
+        && isValidReqStr(data, 'title', 1, 300)
+        && isValidOptStr(data, 'channelTitle', 200)
+        && isValidReqStr(data, 'thumbnailUrl', 1, 512)
+        && isValidOptStr(data, 'duration', 24)
+        && isValidOptStr(data, 'layoutUsed', 20)
+        && data.watchedAt is timestamp;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'defaultLayout', 'defaultSpeed', 'defaultVolume', 'defaultPlayerLimit', 'autoplay', 'performanceMode', 'lazyLoading', 'thumbnailQuality', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'defaultLayout', 'defaultSpeed', 'defaultVolume', 'defaultPlayerLimit', 'autoplay', 'performanceMode', 'lazyLoading', 'thumbnailQuality', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.defaultLayout in ['1', '2', '3', '4', '6', '9', '12', 'custom']
+        && data.defaultSpeed is number && data.defaultSpeed >= 0.25 && data.defaultSpeed <= 2.0
+        && data.defaultVolume is number && data.defaultVolume >= 0 && data.defaultVolume <= 100
+        && data.defaultPlayerLimit is number && data.defaultPlayerLimit >= 1 && data.defaultPlayerLimit <= 16
+        && data.autoplay is bool
+        && data.performanceMode is bool
+        && data.lazyLoading is bool
+        && data.thumbnailQuality in ['default', 'medium', 'high', 'maxres']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncHistoryEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'channelId', 'videosFetched', 'newVideosAdded', 'status', 'syncedAt'])
+        && data.keys().hasOnly(['ownerId', 'channelId', 'channelTitle', 'videosFetched', 'newVideosAdded', 'status', 'errorMessage', 'syncedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.channelId)
+        && isValidOptStr(data, 'channelTitle', 200)
+        && data.videosFetched is number && data.videosFetched >= 0
+        && data.newVideosAdded is number && data.newVideosAdded >= 0
+        && data.status in ['success', 'partial', 'failed']
+        && isValidOptStr(data, 'errorMessage', 500)
+        && data.syncedAt is timestamp;
+    }
+
+    function isValidUserNotification(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'message', 'type', 'read', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'message', 'type', 'read', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidReqStr(data, 'title', 1, 120)
+        && isValidReqStr(data, 'message', 1, 400)
+        && data.type in ['info', 'success', 'warning', 'error']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    // User Root Profile (PII strictly isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'updatedAt'])
+        );
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      // Connected YouTube Channels
+      match /channels/{channelId} {
+        allow get: if isValidId(userId) && isValidId(channelId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(channelId)
+          && isVerifiedOwner(userId)
+          && isValidConnectedChannel(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(channelId)
+          && isVerifiedOwner(userId)
+          && isValidConnectedChannel(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().channelId == existing().channelId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'customUrl', 'thumbnailUrl', 'subscriberCount', 'videoCount', 'uploadsPlaylistId', 'status', 'lastSyncAt', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(channelId) && isVerifiedOwner(userId);
+      }
+
+      // Unified Video Library (Channel Uploads + External Links)
+      match /videos/{videoId} {
+        allow get: if isValidId(userId) && isValidId(videoId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(videoId)
+          && isVerifiedOwner(userId)
+          && isValidLibraryVideo(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(videoId)
+          && isVerifiedOwner(userId)
+          && isValidLibraryVideo(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().youtubeId == existing().youtubeId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'channelTitle', 'thumbnailUrl', 'duration', 'durationSeconds', 'publishedAt', 'videoType', 'availability', 'embeddable', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['availability', 'embeddable', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(videoId) && isVerifiedOwner(userId);
+      }
+
+      // Saved Collections
+      match /collections/{collectionId} {
+        allow get: if isValidId(userId) && isValidId(collectionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(collectionId)
+          && isVerifiedOwner(userId)
+          && isValidVideoCollection(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(collectionId)
+          && isVerifiedOwner(userId)
+          && isValidVideoCollection(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'preferredLayout', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['videoCount', 'previewThumbnails', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(collectionId) && isVerifiedOwner(userId);
+
+        match /items/{videoId} {
+          allow get: if isValidId(userId) && isValidId(collectionId) && isValidId(videoId) && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(collectionId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidId(collectionId) && isValidId(videoId)
+            && isVerifiedOwner(userId)
+            && isValidCollectionVideoItem(incoming(), userId)
+            && incoming().addedAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/collections/$(collectionId));
+          allow update: if isValidId(userId) && isValidId(collectionId) && isValidId(videoId)
+            && isVerifiedOwner(userId)
+            && isValidCollectionVideoItem(incoming(), userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().youtubeId == existing().youtubeId
+            && incoming().addedAt == existing().addedAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['order', 'title', 'thumbnailUrl', 'duration']);
+          allow delete: if isValidId(userId) && isValidId(collectionId) && isValidId(videoId) && isVerifiedOwner(userId);
+        }
+      }
+
+      // Saved Multi-View Workspaces
+      match /workspaces/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(workspaceId)
+          && isVerifiedOwner(userId)
+          && isValidSavedWorkspace(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(workspaceId)
+          && isVerifiedOwner(userId)
+          && isValidSavedWorkspace(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'layout', 'customColumns', 'activePlayerLimit', 'playbackSpeed', 'masterVolume', 'slots', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId);
+      }
+
+      // Viewing History
+      match /history/{historyId} {
+        allow get: if isValidId(userId) && isValidId(historyId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(historyId)
+          && isVerifiedOwner(userId)
+          && isValidViewingHistoryEntry(incoming(), userId)
+          && incoming().watchedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(historyId) && isVerifiedOwner(userId);
+      }
+
+      // User Settings
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(settingId)
+          && isVerifiedOwner(userId)
+          && isValidUserSettings(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(settingId)
+          && isVerifiedOwner(userId)
+          && isValidUserSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['defaultLayout', 'defaultSpeed', 'defaultVolume', 'defaultPlayerLimit', 'autoplay', 'performanceMode', 'lazyLoading', 'thumbnailQuality', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(settingId) && isVerifiedOwner(userId);
+      }
+
+      // Sync History
+      match /syncHistory/{syncId} {
+        allow get: if isValidId(userId) && isValidId(syncId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(syncId)
+          && isVerifiedOwner(userId)
+          && isValidSyncHistoryEntry(incoming(), userId)
+          && incoming().syncedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(syncId) && isVerifiedOwner(userId);
+      }
+
+      // User Notifications
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(notificationId)
+          && isVerifiedOwner(userId)
+          && isValidUserNotification(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(notificationId)
+          && isVerifiedOwner(userId)
+          && isValidUserNotification(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(userId) && isValidId(notificationId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

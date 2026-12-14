@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ViewSync user profile and subscription metadata",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "plan": { "type": "string", "enum": ["free", "pro", "studio"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "plan", "createdAt", "updatedAt"]
+    },
+    "ConnectedChannel": {
+      "title": "ConnectedChannel",
+      "description": "Connected YouTube channel metadata for the signed-in user",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "customUrl": { "type": "string", "maxLength": 120 },
+        "thumbnailUrl": { "type": "string", "maxLength": 512 },
+        "subscriberCount": { "type": "number" },
+        "videoCount": { "type": "number" },
+        "uploadsPlaylistId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["connected", "disconnected", "error"] },
+        "lastSyncAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "channelId", "title", "status", "createdAt", "updatedAt"]
+    },
+    "LibraryVideo": {
+      "title": "LibraryVideo",
+      "description": "Imported YouTube channel upload or external YouTube link metadata",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "youtubeId": { "type": "string", "maxLength": 20, "pattern": "^[a-zA-Z0-9_\\-]{11}$" },
+        "source": { "type": "string", "enum": ["channel", "external"] },
+        "title": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "channelId": { "type": "string", "maxLength": 64 },
+        "channelTitle": { "type": "string", "maxLength": 200 },
+        "thumbnailUrl": { "type": "string", "maxLength": 512 },
+        "url": { "type": "string", "maxLength": 512 },
+        "duration": { "type": "string", "maxLength": 24 },
+        "durationSeconds": { "type": "number" },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "videoType": { "type": "string", "enum": ["video", "short", "live"] },
+        "availability": { "type": "string", "enum": ["available", "private", "deleted", "non_embeddable"] },
+        "embeddable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "youtubeId", "source", "title", "thumbnailUrl", "url", "videoType", "availability", "embeddable", "createdAt", "updatedAt"]
+    },
+    "VideoCollection": {
+      "title": "VideoCollection",
+      "description": "User-curated collection of YouTube videos",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "preferredLayout": { "type": "string", "enum": ["1", "2", "3", "4", "6", "9", "12", "custom"] },
+        "videoCount": { "type": "number" },
+        "previewThumbnails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "preferredLayout", "videoCount", "createdAt", "updatedAt"]
+    },
+    "CollectionVideoItem": {
+      "title": "CollectionVideoItem",
+      "description": "Video reference inside a user collection",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "youtubeId": { "type": "string", "maxLength": 20, "pattern": "^[a-zA-Z0-9_\\-]{11}$" },
+        "title": { "type": "string", "maxLength": 300 },
+        "channelTitle": { "type": "string", "maxLength": 200 },
+        "thumbnailUrl": { "type": "string", "maxLength": 512 },
+        "duration": { "type": "string", "maxLength": 24 },
+        "url": { "type": "string", "maxLength": 512 },
+        "order": { "type": "number" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "youtubeId", "title", "thumbnailUrl", "url", "order", "addedAt"]
+    },
+    "SavedWorkspace": {
+      "title": "SavedWorkspace",
+      "description": "Saved Multi-View Studio layout, active videos, and playback configuration",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "layout": { "type": "string", "enum": ["1", "2", "3", "4", "6", "9", "12", "custom"] },
+        "customColumns": { "type": "number" },
+        "activePlayerLimit": { "type": "number" },
+        "playbackSpeed": { "type": "number" },
+        "masterVolume": { "type": "number" },
+        "slots": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "layout", "activePlayerLimit", "playbackSpeed", "masterVolume", "slots", "createdAt", "updatedAt"]
+    },
+    "ViewingHistoryEntry": {
+      "title": "ViewingHistoryEntry",
+      "description": "Recorded Multi-View playback session entry",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "youtubeId": { "type": "string", "maxLength": 20, "pattern": "^[a-zA-Z0-9_\\-]{11}$" },
+        "title": { "type": "string", "maxLength": 300 },
+        "channelTitle": { "type": "string", "maxLength": 200 },
+        "thumbnailUrl": { "type": "string", "maxLength": 512 },
+        "duration": { "type": "string", "maxLength": 24 },
+        "layoutUsed": { "type": "string", "maxLength": 20 },
+        "watchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "youtubeId", "title", "thumbnailUrl", "watchedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User playback, performance, and privacy preferences",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultLayout": { "type": "string", "enum": ["1", "2", "3", "4", "6", "9", "12", "custom"] },
+        "defaultSpeed": { "type": "number" },
+        "defaultVolume": { "type": "number" },
+        "defaultPlayerLimit": { "type": "number" },
+        "autoplay": { "type": "boolean" },
+        "performanceMode": { "type": "boolean" },
+        "lazyLoading": { "type": "boolean" },
+        "thumbnailQuality": { "type": "string", "enum": ["default", "medium", "high", "maxres"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "defaultLayout", "defaultSpeed", "defaultVolume", "defaultPlayerLimit", "autoplay", "performanceMode", "lazyLoading", "thumbnailQuality", "updatedAt"]
+    },
+    "SyncHistoryEntry": {
+      "title": "SyncHistoryEntry",
+      "description": "Audit log of YouTube channel synchronization runs",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 64 },
+        "channelTitle": { "type": "string", "maxLength": 200 },
+        "videosFetched": { "type": "number" },
+        "newVideosAdded": { "type": "number" },
+        "status": { "type": "string", "enum": ["success", "partial", "failed"] },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "syncedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "channelId", "videosFetched", "newVideosAdded", "status", "syncedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "In-app notification for syncs, imports, and system alerts",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 400 },
+        "type": { "type": "string", "enum": ["info", "success", "warning", "error"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "message", "type", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile document"
+    },
+    "/users/{userId}/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/ConnectedChannel" },
+      "description": "Connected YouTube channel metadata"
+    },
+    "/users/{userId}/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/LibraryVideo" },
+      "description": "User video library records (channel uploads and external YouTube links)"
+    },
+    "/users/{userId}/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/VideoCollection" },
+      "description": "Saved video collections"
+    },
+    "/users/{userId}/collections/{collectionId}/items/{videoId}": {
+      "schema": { "$ref": "#/entities/CollectionVideoItem" },
+      "description": "Videos belonging to a collection"
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/SavedWorkspace" },
+      "description": "Saved Multi-View Studio workspaces"
+    },
+    "/users/{userId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/ViewingHistoryEntry" },
+      "description": "User viewing history"
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User playback and performance preferences"
+    },
+    "/users/{userId}/syncHistory/{syncId}": {
+      "schema": { "$ref": "#/entities/SyncHistoryEntry" },
+      "description": "YouTube channel sync history"
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "User notifications"
+    }
+  }
+}

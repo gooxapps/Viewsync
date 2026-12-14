@@ -115,6 +115,7 @@ import {
 } from './components/DuplicateVideoModal.tsx';
 import { ChannelSearchModal } from './components/ChannelSearchModal.tsx';
 import { CreateMachineModal } from './components/CreateMachineModal.tsx';
+import { SplashScreen } from './components/SplashScreen.tsx';
 import { ViewSyncLogo } from './components/ViewSyncLogo.tsx';
 
 function ViewSyncWorkspace() {
@@ -127,6 +128,7 @@ function ViewSyncWorkspace() {
   });
 
   const [activePage, setActivePage] = useState<PageId>('dashboard');
+  const [splashShown, setSplashShown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
 
@@ -989,6 +991,7 @@ function ViewSyncWorkspace() {
 
   return (
     <div className="min-h-screen bg-[#060B18] text-slate-100 flex overflow-x-hidden">
+      {!splashShown && <SplashScreen onEnter={() => setSplashShown(true)} />}
       <Sidebar
         activePage={activePage}
         onNavigate={setActivePage}

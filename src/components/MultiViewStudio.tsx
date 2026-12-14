@@ -965,6 +965,84 @@ export function MultiViewStudio({
         </div>
       </div>
 
+      {/* Sticky Upper Global Playback Controls Bar (Always accessible at top of Studio) */}
+      <div className="sticky top-2 z-30 bg-[#0B1328]/95 backdrop-blur-md border border-cyan-500/35 rounded-2xl p-3 shadow-xl flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-white inline-flex items-center gap-1.5 pr-1">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            Global Playback:
+          </span>
+          <button
+            type="button"
+            onClick={handlePlayAll}
+            disabled={slots.length === 0}
+            className="h-8 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow"
+          >
+            <Play className="w-3.5 h-3.5 fill-white" />
+            Play All ({slots.length})
+          </button>
+          <button
+            type="button"
+            onClick={handlePauseAll}
+            disabled={slots.length === 0}
+            className="h-8 px-3 rounded-xl bg-[#070D1D] hover:bg-[#132040] disabled:opacity-40 border border-[#1E2E52] text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5"
+          >
+            <Pause className="w-3.5 h-3.5" />
+            Pause All
+          </button>
+          <button
+            type="button"
+            onClick={handleRestartAll}
+            disabled={slots.length === 0}
+            className="h-8 px-3 rounded-xl bg-[#070D1D] hover:bg-[#132040] disabled:opacity-40 border border-[#1E2E52] text-xs font-medium text-cyan-300 inline-flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Restart All
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleMuteAll}
+              disabled={slots.length === 0}
+              className="h-8 px-2.5 rounded-lg bg-[#070D1D] hover:bg-[#132040] border border-[#1E2E52] text-xs text-slate-300 inline-flex items-center gap-1"
+              title="Mute all players"
+            >
+              <VolumeX className="w-3.5 h-3.5" />
+              Mute
+            </button>
+            <button
+              type="button"
+              onClick={handleUnmuteAll}
+              disabled={slots.length === 0}
+              className="h-8 px-2.5 rounded-lg bg-[#070D1D] hover:bg-[#132040] border border-[#1E2E52] text-xs text-slate-300 inline-flex items-center gap-1"
+              title="Unmute all players"
+            >
+              <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
+              Unmute
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="text-slate-400 hidden sm:inline">Speed:</span>
+            <select
+              value={playbackSpeed}
+              onChange={(e) => handleGlobalSpeed(Number(e.target.value))}
+              aria-label="Global playback speed"
+              className="h-8 px-2 rounded-lg bg-[#070D1D] border border-[#1E2E52] text-xs text-white font-mono-num"
+            >
+              {[0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => (
+                <option key={s} value={s}>
+                  {s}x
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
       {/* Always-Visible Visual Live Network & Bandwidth Monitor */}
       <LiveNetworkMonitorStrip
         monitor={networkMonitor}

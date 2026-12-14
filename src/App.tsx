@@ -27,12 +27,14 @@ import {
   recordViewingHistory,
   removeVideoFromCollection,
   saveWorkspace,
+  syncNonSecretCloudProviderMeta,
   updateCollectionMeta,
   updateUserProfileData,
   updateUserSettingsData,
   upsertConnectedChannel,
   upsertLibraryVideosBatch,
 } from './lib/firestoreService.ts';
+import { createCloudMachine, fetchCloudDashboard, fetchCloudState } from './lib/cloudApi.ts';
 import {
   addLocalNotification,
   addLocalVideosToCollection,
@@ -65,6 +67,14 @@ import {
 } from './lib/resourceManager.ts';
 import { useNetworkMonitor } from './lib/useNetworkMonitor.ts';
 import type {
+  CloudCostHistoryEntry,
+  CloudMachineRecord,
+  CloudOperationRecord,
+  CloudProviderPublic,
+  CloudSessionRecord,
+  CloudSnapshotInfo,
+  CloudTemplateInfo,
+  CloudUserSettings,
   ConnectedChannel,
   GridLayoutId,
   LibraryVideo,
@@ -90,6 +100,9 @@ import { AddVideosPage } from './components/AddVideosPage.tsx';
 import { CollectionsPage } from './components/CollectionsPage.tsx';
 import { HistoryPage } from './components/HistoryPage.tsx';
 import { NetworkMonitorPage } from './components/NetworkMonitorPage.tsx';
+import { CloudManagerPage } from './components/CloudManagerPage.tsx';
+import { RemoteDesktopPage } from './components/RemoteDesktopPage.tsx';
+import { RemoteSessionsPage } from './components/RemoteSessionsPage.tsx';
 import { SettingsPage } from './components/SettingsPage.tsx';
 import { ProfilePage } from './components/ProfilePage.tsx';
 import { HelpSupportPage } from './components/HelpSupportPage.tsx';
@@ -101,6 +114,7 @@ import {
   type DuplicateLaunchOptions,
 } from './components/DuplicateVideoModal.tsx';
 import { ChannelSearchModal } from './components/ChannelSearchModal.tsx';
+import { CreateMachineModal } from './components/CreateMachineModal.tsx';
 import { ViewSyncLogo } from './components/ViewSyncLogo.tsx';
 
 function ViewSyncWorkspace() {
@@ -165,6 +179,30 @@ function ViewSyncWorkspace() {
   );
   const [systemHealthy, setSystemHealthy] = useState(true);
 
+  // InstaBox Remote Cloud Browser State (keys never stored client-side)
+  const [cloudProvider, setCloudProvider] = useState<CloudProviderPublic | null>(null);
+  const [cloudEncryptionPersistent, setCloudEncryptionPersistent] = useState(true);
+  const [cloudTemplates, setCloudTemplates] = useState<CloudTemplateInfo[]>([]);
+  const [cloudSnapshots, setCloudSnapshots] = useState<CloudSnapshotInfo[]>([]);
+  const [cloudMachines, setCloudMachines] = useState<CloudMachineRecord[]>([]);
+  const [cloudSessions, setCloudSessions] = useState<CloudSessionRecord[]>([]);
+  const [cloudOperations, setCloudOperations] = useState<CloudOperationRecord[]>([]);
+  const [cloudCostHistory, setCloudCostHistory] = useState<CloudCostHistoryEntry[]>([]);
+  const [cloudSettings, setCloudSettings] = useState<CloudUserSettings>({
+    ownerId: 'local_workspace',
+    monthlySpendLimitUsd: 25,
+    warningThresholdPct: 80,
+    defaultAutoPauseSeconds: 600,
+    autoStopOnSessionClose: true,
+    autoCleanupIdleMinutes: 30,
+    updatedAt: new Date().toISOString(),
+  });
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [preselectedCloudMachineId, setPreselectedCloudMachineId] = useState<string | null>(null);
+  const [autoLaunchDesktopNonce, setAutoLaunchDesktopNonce] = useState(0);
+  const [createCloudMachineOpen, setCreateCloudMachineOpen] = useState(false);
+  const [activeRemoteSession, setActiveRemoteSession] = useState<CloudSessionRecord | null>(null);
+
   const popupRef = useRef<Window | null>(null);
   const pollTimerRef = useRef<number | null>(null);
 
@@ -173,6 +211,99 @@ function ViewSyncWorkspace() {
   const showBanner = useCallback((type: 'success' | 'error' | 'info', text: string) => {
     setBanner({ type, text });
   }, []);
+
+  const refreshCloudStateOnly = useCallback(async () => {
+    try {
+      const st = await fetchCloudState();
+      setCloudProvider(st.provider);
+      setCloudEncryptionPersistent(st.encryptionPersistent);
+      setCloudSettings(st.settings);
+      setCloudMachines(st.machines);
+      setCloudSessions(st.sessions);
+      setCloudOperations(st.operations);
+      setCloudCostHistory(st.costHistory);
+      if (st.provider?.status === 'connected') {
+        fetchCloudDashboard()
+          .then((dash) => {
+            setCloudProvider(dash.provider);
+            setCloudTemplates(dash.templates);
+            setCloudSnapshots(dash.snapshots);
+            setCloudMachines(dash.machines);
+            setCloudSessions(dash.sessions);
+            setCloudOperations(dash.operations);
+            setCloudCostHistory(dash.costHistory);
+            setCloudSettings(dash.settings);
+          })
+          .catch(() => {
+            // keep local cached state if dashboard refresh fails transiently
+          });
+      }
+    } catch {
+      // non-blocking initial cloud load
+    }
+  }, []);
+
+  const refreshCloudDashboard = useCallback(async () => {
+    setCloudLoading(true);
+    try {
+      const dash = await fetchCloudDashboard();
+      setCloudProvider(dash.provider);
+      setCloudTemplates(dash.templates);
+      setCloudSnapshots(dash.snapshots);
+      setCloudMachines(dash.machines);
+      setCloudSessions(dash.sessions);
+      setCloudOperations(dash.operations);
+      setCloudCostHistory(dash.costHistory);
+      setCloudSettings(dash.settings);
+    } catch (err) {
+      showBanner(
+        'error',
+        err instanceof Error ? err.message : 'Unable to refresh InstaBox cloud status.',
+      );
+      await refreshCloudStateOnly();
+    } finally {
+      setCloudLoading(false);
+    }
+  }, [refreshCloudStateOnly, showBanner]);
+
+  const openInstaBoxSettings = useCallback(() => {
+    setActivePage('settings');
+    window.setTimeout(() => {
+      document
+        .getElementById('cloud-infrastructure-instabox')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  }, []);
+
+  const openRemoteDesktopForMachine = useCallback((machineId: string) => {
+    setPreselectedCloudMachineId(machineId);
+    setAutoLaunchDesktopNonce((n) => n + 1);
+    setActivePage('remote-desktop');
+  }, []);
+
+  const openCreateCloudMachineModal = useCallback(() => {
+    if (!cloudProvider || cloudProvider.status !== 'connected') {
+      openInstaBoxSettings();
+      return;
+    }
+    if (cloudTemplates.length === 0) {
+      void refreshCloudDashboard();
+    }
+    setCreateCloudMachineOpen(true);
+  }, [cloudProvider, cloudTemplates.length, openInstaBoxSettings, refreshCloudDashboard]);
+
+  const openRemoteBrowserSmart = useCallback(() => {
+    if (!cloudProvider || cloudProvider.status !== 'connected') {
+      openInstaBoxSettings();
+      return;
+    }
+    if (cloudMachines.length > 0) {
+      const preferred = cloudMachines.find((m) => m.state === 'running') || cloudMachines[0];
+      openRemoteDesktopForMachine(preferred.externalId);
+      return;
+    }
+    openCreateCloudMachineModal();
+  }, [cloudProvider, cloudMachines, openInstaBoxSettings, openRemoteDesktopForMachine, openCreateCloudMachineModal]);
 
   const handleUpdateResourcePrefs = useCallback((patch: Partial<ResourcePreferences>) => {
     setResourcePrefs((prev) => {
@@ -256,7 +387,11 @@ function ViewSyncWorkspace() {
           setPlaybackSpeed(userSet.defaultSpeed);
           setMasterVolume(userSet.defaultVolume);
           setActivePlayerLimit(userSet.defaultPlayerLimit);
-          await Promise.all([refreshAllData(nextUser), checkYouTubeSessionStatus()]);
+          await Promise.all([
+            refreshAllData(nextUser),
+            checkYouTubeSessionStatus(),
+            refreshCloudStateOnly(),
+          ]);
         } else {
           const local = loadLocalStore();
           applyLocalStore(local);
@@ -264,7 +399,7 @@ function ViewSyncWorkspace() {
           setPlaybackSpeed(local.settings.defaultSpeed);
           setMasterVolume(local.settings.defaultVolume);
           setActivePlayerLimit(local.settings.defaultPlayerLimit);
-          await checkYouTubeSessionStatus();
+          await Promise.all([checkYouTubeSessionStatus(), refreshCloudStateOnly()]);
         }
       } catch (err) {
         console.error('Initialization error:', err);
@@ -275,7 +410,18 @@ function ViewSyncWorkspace() {
       }
     });
     return unsub;
-  }, [refreshAllData, checkYouTubeSessionStatus, applyLocalStore]);
+  }, [refreshAllData, checkYouTubeSessionStatus, applyLocalStore, refreshCloudStateOnly]);
+
+  useEffect(() => {
+    if (
+      activePage === 'cloud' ||
+      activePage === 'remote-desktop' ||
+      activePage === 'sessions' ||
+      activePage === 'settings'
+    ) {
+      refreshCloudDashboard();
+    }
+  }, [activePage, refreshCloudDashboard]);
 
   const stopPopupPolling = () => {
     if (pollTimerRef.current !== null) {
@@ -842,7 +988,7 @@ function ViewSyncWorkspace() {
   }
 
   return (
-    <div className="min-h-screen bg-[#060B18] text-slate-100 flex">
+    <div className="min-h-screen bg-[#060B18] text-slate-100 flex overflow-x-hidden">
       <Sidebar
         activePage={activePage}
         onNavigate={setActivePage}
@@ -851,6 +997,7 @@ function ViewSyncWorkspace() {
         profile={profile}
         systemHealthy={systemHealthy}
         activePlayersCount={slots.length}
+        runningCloudCount={cloudMachines.filter((m) => m.state === 'running').length}
         onUpgradeClick={() => setUpgradeModalOpen(true)}
       />
 
@@ -911,7 +1058,7 @@ function ViewSyncWorkspace() {
           </div>
         )}
 
-        <main className="flex-1 p-3 md:p-4">
+        <main className="flex-1 min-w-0 p-3 md:p-4 overflow-x-hidden">
           {activePage === 'dashboard' && (
             <DashboardPage
               channel={primaryChannel}
@@ -966,6 +1113,15 @@ function ViewSyncWorkspace() {
               onOpenChannelSearch={(q) =>
                 setChannelSearchModal({ open: true, initialQuery: q || '' })
               }
+              onOpenRemoteBrowser={openRemoteBrowserSmart}
+              cloudProvider={cloudProvider}
+              cloudMachines={cloudMachines}
+              cloudLoading={cloudLoading}
+              onRefreshCloud={refreshCloudDashboard}
+              onOpenCloudSettings={openInstaBoxSettings}
+              onOpenCloudManager={() => setActivePage('cloud')}
+              onOpenCreateCloudMachine={openCreateCloudMachineModal}
+              onOpenRemoteDesktop={openRemoteDesktopForMachine}
             />
           )}
 
@@ -998,6 +1154,7 @@ function ViewSyncWorkspace() {
               onOpenLibrary={() => setActivePage('library')}
               onOpenNetworkMonitor={() => setActivePage('network')}
               onOpenSessionManager={() => setSessionManagerOpen(true)}
+              onOpenRemoteBrowser={openRemoteBrowserSmart}
               onAddQuickUrl={handleAddQuickUrlToStudio}
               onRequestDuplicateUrl={(rawInput) =>
                 setDuplicatePrompt({ rawInput, preResolvedVideo: null })
@@ -1222,6 +1379,58 @@ function ViewSyncWorkspace() {
             />
           )}
 
+          {activePage === 'cloud' && (
+            <CloudManagerPage
+              provider={cloudProvider}
+              machines={cloudMachines}
+              templates={cloudTemplates}
+              snapshots={cloudSnapshots}
+              costHistory={cloudCostHistory}
+              settings={cloudSettings}
+              loading={cloudLoading}
+              onRefresh={refreshCloudDashboard}
+              onOpenSettings={openInstaBoxSettings}
+              onOpenRemoteDesktop={openRemoteDesktopForMachine}
+              onNotify={showBanner}
+            />
+          )}
+
+          {activePage === 'remote-desktop' && (
+            <RemoteDesktopPage
+              provider={cloudProvider}
+              machines={cloudMachines}
+              sessions={cloudSessions}
+              settings={cloudSettings}
+              preselectedMachineId={preselectedCloudMachineId}
+              autoLaunchNonce={autoLaunchDesktopNonce}
+              activeSession={activeRemoteSession}
+              onActiveSessionChange={setActiveRemoteSession}
+              onRefreshCloud={refreshCloudDashboard}
+              onOpenCloudManager={() => setActivePage('cloud')}
+              onOpenCreateMachine={openCreateCloudMachineModal}
+              onOpenSettings={openInstaBoxSettings}
+              onNotify={showBanner}
+            />
+          )}
+
+          {activePage === 'sessions' && (
+            <RemoteSessionsPage
+              provider={cloudProvider}
+              sessions={cloudSessions}
+              operations={cloudOperations}
+              loading={cloudLoading}
+              onRefresh={refreshCloudDashboard}
+              onReconnectSession={(session) => {
+                setPreselectedCloudMachineId(session.machineId);
+                setActiveRemoteSession(session);
+                setAutoLaunchDesktopNonce((n) => n + 1);
+                setActivePage('remote-desktop');
+              }}
+              onOpenCloudManager={() => setActivePage('cloud')}
+              onNotify={showBanner}
+            />
+          )}
+
           {activePage === 'settings' && (
             <SettingsPage
               profile={profile}
@@ -1231,6 +1440,32 @@ function ViewSyncWorkspace() {
               resourcePrefs={resourcePrefs}
               networkConfig={networkMonitor.config}
               activePlayerLimit={activePlayerLimit}
+              cloudProvider={cloudProvider}
+              cloudEncryptionPersistent={cloudEncryptionPersistent}
+              cloudSettings={cloudSettings}
+              cloudSnapshots={cloudSnapshots}
+              cloudCostHistory={cloudCostHistory}
+              cloudMachines={cloudMachines}
+              onRefreshCloud={refreshCloudDashboard}
+              onCloudSettingsUpdated={setCloudSettings}
+              onSyncProviderMetaFirestore={(prov) => {
+                if (user && prov) {
+                  syncNonSecretCloudProviderMeta(user.uid, {
+                    id: prov.id,
+                    label: prov.label,
+                    keyPrefix: prov.keyPrefix,
+                    scopes: prov.scopes,
+                    orgName: prov.orgName,
+                    planTier: prov.planTier,
+                    status: prov.status,
+                  });
+                }
+              }}
+              onCloudNotify={showBanner}
+              onOpenCloudManager={() => setActivePage('cloud')}
+              onOpenCreateCloudMachine={openCreateCloudMachineModal}
+              onOpenRemoteDesktop={openRemoteDesktopForMachine}
+              onOpenDashboard={() => setActivePage('dashboard')}
               onSaveProfile={async (displayName) => {
                 if (user) {
                   await updateUserProfileData(user.uid, { displayName });
@@ -1386,6 +1621,28 @@ function ViewSyncWorkspace() {
         onOpenLibrary={() => setActivePage('library')}
         onClose={() => setChannelSearchModal((prev) => ({ ...prev, open: false }))}
       />
+
+      {cloudProvider?.status === 'connected' && (
+        <CreateMachineModal
+          open={createCloudMachineOpen}
+          onClose={() => setCreateCloudMachineOpen(false)}
+          templates={cloudTemplates}
+          snapshots={cloudSnapshots}
+          allowedSpecs={cloudProvider.allowedSpecs}
+          limits={cloudProvider.limits}
+          usage={cloudProvider.usage}
+          settings={cloudSettings}
+          onCreate={async (payload) => {
+            const res = await createCloudMachine(payload);
+            await refreshCloudDashboard();
+            setPreselectedCloudMachineId(res.machine.externalId);
+            showBanner(
+              'success',
+              `Cloud Browser Machine "${res.machine.name}" created! Click "Open Remote Browser" to launch Chromium inside ViewSync.`,
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

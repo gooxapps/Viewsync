@@ -215,6 +215,129 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidCloudProviderConnection(data, userId) {
+      return data.keys().hasAll(['ownerId', 'providerType', 'label', 'keyPrefix', 'scopes', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'providerType', 'label', 'keyPrefix', 'scopes', 'orgName', 'planTier', 'status', 'lastVerifiedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.providerType in ['instabox']
+        && isValidReqStr(data, 'label', 1, 80)
+        && isValidReqStr(data, 'keyPrefix', 1, 32)
+        && data.scopes is list && data.scopes.size() <= 12 && (data.scopes.size() == 0 || (data.scopes[0] is string && data.scopes[0].size() <= 40))
+        && isValidOptStr(data, 'orgName', 120)
+        && isValidOptStr(data, 'planTier', 40)
+        && data.status in ['connected', 'error', 'disconnected']
+        && (!('lastVerifiedAt' in data) || data.lastVerifiedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudMachineRecord(data, userId) {
+      return data.keys().hasAll(['ownerId', 'providerId', 'externalId', 'name', 'templateId', 'state', 'vcpus', 'memMiB', 'diskGiB', 'hourlyCostUsd', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'providerId', 'externalId', 'name', 'templateId', 'state', 'vcpus', 'memMiB', 'diskGiB', 'hourlyCostUsd', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.providerId)
+        && isValidReqStr(data, 'externalId', 1, 128)
+        && isValidReqStr(data, 'name', 1, 80)
+        && isValidReqStr(data, 'templateId', 1, 80)
+        && isValidReqStr(data, 'state', 1, 40)
+        && data.vcpus is number && data.vcpus >= 1 && data.vcpus <= 128
+        && data.memMiB is number && data.memMiB >= 256 && data.memMiB <= 524288
+        && data.diskGiB is number && data.diskGiB >= 1 && data.diskGiB <= 4096
+        && data.hourlyCostUsd is number && data.hourlyCostUsd >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudSessionRecord(data, userId) {
+      return data.keys().hasAll(['ownerId', 'providerId', 'machineId', 'machineName', 'machineState', 'browserStatus', 'connectionStatus', 'vcpus', 'memMiB', 'hourlyCostUsd', 'estimatedCostUsd', 'stopOnClose', 'startedAt', 'lastActiveAt'])
+        && data.keys().hasOnly(['ownerId', 'providerId', 'machineId', 'machineName', 'machineState', 'browserStatus', 'connectionStatus', 'startUrl', 'vcpus', 'memMiB', 'hourlyCostUsd', 'estimatedCostUsd', 'stopOnClose', 'startedAt', 'lastActiveAt', 'endedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.providerId)
+        && isValidReqStr(data, 'machineId', 1, 128)
+        && isValidReqStr(data, 'machineName', 1, 80)
+        && isValidReqStr(data, 'machineState', 1, 40)
+        && data.browserStatus in ['initializing', 'chromium_ready', 'stopped', 'error']
+        && data.connectionStatus in ['connected', 'disconnected', 'reconnecting', 'closed']
+        && isValidOptStr(data, 'startUrl', 512)
+        && data.vcpus is number && data.vcpus >= 1
+        && data.memMiB is number && data.memMiB >= 256
+        && data.hourlyCostUsd is number && data.hourlyCostUsd >= 0
+        && data.estimatedCostUsd is number && data.estimatedCostUsd >= 0
+        && data.stopOnClose is bool
+        && data.startedAt is timestamp
+        && data.lastActiveAt is timestamp
+        && (!('endedAt' in data) || data.endedAt is timestamp);
+    }
+
+    function isValidCloudUsageRecord(data, userId) {
+      return data.keys().hasAll(['ownerId', 'providerId', 'machineId', 'runningSeconds', 'vcpuSeconds', 'memGiBSeconds', 'diskGiBSeconds', 'egressBytes', 'computeUsd', 'diskUsd', 'egressUsd', 'recordedAt'])
+        && data.keys().hasOnly(['ownerId', 'providerId', 'machineId', 'runningSeconds', 'vcpuSeconds', 'memGiBSeconds', 'diskGiBSeconds', 'egressBytes', 'computeUsd', 'diskUsd', 'egressUsd', 'recordedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.providerId)
+        && isValidReqStr(data, 'machineId', 1, 128)
+        && data.runningSeconds is number && data.runningSeconds >= 0
+        && data.vcpuSeconds is number && data.vcpuSeconds >= 0
+        && data.memGiBSeconds is number && data.memGiBSeconds >= 0
+        && data.diskGiBSeconds is number && data.diskGiBSeconds >= 0
+        && data.egressBytes is number && data.egressBytes >= 0
+        && data.computeUsd is number && data.computeUsd >= 0
+        && data.diskUsd is number && data.diskUsd >= 0
+        && data.egressUsd is number && data.egressUsd >= 0
+        && data.recordedAt is timestamp;
+    }
+
+    function isValidCloudCostHistoryEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'providerId', 'periodMonth', 'costUsd', 'allowanceUsd', 'creditRemainingUsd', 'recordedAt'])
+        && data.keys().hasOnly(['ownerId', 'providerId', 'periodMonth', 'costUsd', 'allowanceUsd', 'creditRemainingUsd', 'recordedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.providerId)
+        && isValidReqStr(data, 'periodMonth', 1, 16)
+        && data.costUsd is number && data.costUsd >= 0
+        && data.allowanceUsd is number && data.allowanceUsd >= 0
+        && data.creditRemainingUsd is number && data.creditRemainingUsd >= 0
+        && data.recordedAt is timestamp;
+    }
+
+    function isValidCloudOperationRecord(data, userId) {
+      return data.keys().hasAll(['ownerId', 'providerId', 'operationType', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'providerId', 'machineId', 'operationType', 'status', 'errorMessage', 'createdAt', 'completedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.providerId)
+        && isValidOptStr(data, 'machineId', 128)
+        && isValidReqStr(data, 'operationType', 1, 64)
+        && data.status in ['queued', 'running', 'succeeded', 'failed']
+        && isValidOptStr(data, 'errorMessage', 500)
+        && data.createdAt is timestamp
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+    function isValidCloudUserSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'monthlySpendLimitUsd', 'warningThresholdPct', 'defaultAutoPauseSeconds', 'autoStopOnSessionClose', 'autoCleanupIdleMinutes', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'monthlySpendLimitUsd', 'warningThresholdPct', 'defaultAutoPauseSeconds', 'autoStopOnSessionClose', 'autoCleanupIdleMinutes', 'reusableSnapshotId', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.monthlySpendLimitUsd is number && data.monthlySpendLimitUsd >= 0 && data.monthlySpendLimitUsd <= 10000
+        && data.warningThresholdPct is number && data.warningThresholdPct >= 10 && data.warningThresholdPct <= 100
+        && data.defaultAutoPauseSeconds is number && data.defaultAutoPauseSeconds >= 0 && data.defaultAutoPauseSeconds <= 3600
+        && data.autoStopOnSessionClose is bool
+        && data.autoCleanupIdleMinutes is number && data.autoCleanupIdleMinutes >= 0 && data.autoCleanupIdleMinutes <= 1440
+        && isValidOptStr(data, 'reusableSnapshotId', 128)
+        && data.updatedAt is timestamp;
+    }
+
     // User Root Profile (PII strictly isolated to owner)
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -398,6 +521,128 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
         allow delete: if isValidId(userId) && isValidId(notificationId) && isVerifiedOwner(userId);
+      }
+
+      // Non-Secret Cloud Provider Metadata
+      match /cloudProviders/{providerId} {
+        allow get: if isValidId(userId) && isValidId(providerId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(providerId)
+          && isVerifiedOwner(userId)
+          && isValidCloudProviderConnection(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(providerId)
+          && isVerifiedOwner(userId)
+          && isValidCloudProviderConnection(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().providerType == existing().providerType
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'keyPrefix', 'scopes', 'orgName', 'planTier', 'status', 'lastVerifiedAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(providerId) && isVerifiedOwner(userId);
+      }
+
+      // Synced Cloud Machines
+      match /cloudMachines/{machineId} {
+        allow get: if isValidId(userId) && isValidId(machineId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(machineId)
+          && isVerifiedOwner(userId)
+          && isValidCloudMachineRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(machineId)
+          && isVerifiedOwner(userId)
+          && isValidCloudMachineRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().providerId == existing().providerId
+          && incoming().externalId == existing().externalId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'state', 'vcpus', 'memMiB', 'diskGiB', 'hourlyCostUsd', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(machineId) && isVerifiedOwner(userId);
+      }
+
+      // Remote Desktop Browser Sessions
+      match /cloudSessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(sessionId)
+          && isVerifiedOwner(userId)
+          && isValidCloudSessionRecord(incoming(), userId)
+          && incoming().startedAt == request.time
+          && incoming().lastActiveAt == request.time;
+        allow update: if isValidId(userId) && isValidId(sessionId)
+          && isVerifiedOwner(userId)
+          && isValidCloudSessionRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().providerId == existing().providerId
+          && incoming().machineId == existing().machineId
+          && incoming().startedAt == existing().startedAt
+          && incoming().lastActiveAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['machineState', 'browserStatus', 'connectionStatus', 'startUrl', 'estimatedCostUsd', 'stopOnClose', 'lastActiveAt', 'endedAt']);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId);
+      }
+
+      // Machine Usage Records
+      match /cloudUsage/{usageId} {
+        allow get: if isValidId(userId) && isValidId(usageId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(usageId)
+          && isVerifiedOwner(userId)
+          && isValidCloudUsageRecord(incoming(), userId)
+          && incoming().recordedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(usageId) && isVerifiedOwner(userId);
+      }
+
+      // Monthly Cloud Cost History
+      match /cloudCostHistory/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId)
+          && isVerifiedOwner(userId)
+          && isValidCloudCostHistoryEntry(incoming(), userId)
+          && incoming().recordedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(entryId) && isVerifiedOwner(userId);
+      }
+
+      // Cloud Lifecycle Operations Audit Log
+      match /cloudOperations/{operationId} {
+        allow get: if isValidId(userId) && isValidId(operationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(operationId)
+          && isVerifiedOwner(userId)
+          && isValidCloudOperationRecord(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(operationId)
+          && isVerifiedOwner(userId)
+          && isValidCloudOperationRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().providerId == existing().providerId
+          && incoming().operationType == existing().operationType
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'errorMessage', 'completedAt']);
+        allow delete: if isValidId(userId) && isValidId(operationId) && isVerifiedOwner(userId);
+      }
+
+      // Cloud User Cost Protection Settings
+      match /cloudUserSettings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(settingId)
+          && isVerifiedOwner(userId)
+          && isValidCloudUserSettings(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(settingId)
+          && isVerifiedOwner(userId)
+          && isValidCloudUserSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['monthlySpendLimitUsd', 'warningThresholdPct', 'defaultAutoPauseSeconds', 'autoStopOnSessionClose', 'autoCleanupIdleMinutes', 'reusableSnapshotId', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(settingId) && isVerifiedOwner(userId);
       }
     }
   }

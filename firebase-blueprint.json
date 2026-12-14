@@ -174,6 +174,136 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "title", "message", "type", "read", "createdAt"]
+    },
+    "CloudProviderConnection": {
+      "title": "CloudProviderConnection",
+      "description": "Non-secret metadata for a user's connected cloud browser provider (secrets remain exclusively server-side)",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerType": { "type": "string", "enum": ["instabox"] },
+        "label": { "type": "string", "maxLength": 80 },
+        "keyPrefix": { "type": "string", "maxLength": 32 },
+        "scopes": { "type": "array" },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "planTier": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["connected", "error", "disconnected"] },
+        "lastVerifiedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerType", "label", "keyPrefix", "scopes", "status", "createdAt", "updatedAt"]
+    },
+    "CloudMachineRecord": {
+      "title": "CloudMachineRecord",
+      "description": "Synced remote cloud browser machine metadata",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "externalId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 80 },
+        "templateId": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 40 },
+        "vcpus": { "type": "number" },
+        "memMiB": { "type": "number" },
+        "diskGiB": { "type": "number" },
+        "hourlyCostUsd": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerId", "externalId", "name", "templateId", "state", "vcpus", "memMiB", "diskGiB", "hourlyCostUsd", "createdAt", "updatedAt"]
+    },
+    "CloudSessionRecord": {
+      "title": "CloudSessionRecord",
+      "description": "Remote desktop browser session record",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "machineId": { "type": "string", "maxLength": 128 },
+        "machineName": { "type": "string", "maxLength": 80 },
+        "machineState": { "type": "string", "maxLength": 40 },
+        "browserStatus": { "type": "string", "enum": ["initializing", "chromium_ready", "stopped", "error"] },
+        "connectionStatus": { "type": "string", "enum": ["connected", "disconnected", "reconnecting", "closed"] },
+        "startUrl": { "type": "string", "maxLength": 512 },
+        "vcpus": { "type": "number" },
+        "memMiB": { "type": "number" },
+        "hourlyCostUsd": { "type": "number" },
+        "estimatedCostUsd": { "type": "number" },
+        "stopOnClose": { "type": "boolean" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerId", "machineId", "machineName", "machineState", "browserStatus", "connectionStatus", "vcpus", "memMiB", "hourlyCostUsd", "estimatedCostUsd", "stopOnClose", "startedAt", "lastActiveAt"]
+    },
+    "CloudUsageRecord": {
+      "title": "CloudUsageRecord",
+      "description": "Point-in-time usage sample for a cloud machine",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "machineId": { "type": "string", "maxLength": 128 },
+        "runningSeconds": { "type": "number" },
+        "vcpuSeconds": { "type": "number" },
+        "memGiBSeconds": { "type": "number" },
+        "diskGiBSeconds": { "type": "number" },
+        "egressBytes": { "type": "number" },
+        "computeUsd": { "type": "number" },
+        "diskUsd": { "type": "number" },
+        "egressUsd": { "type": "number" },
+        "recordedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerId", "machineId", "runningSeconds", "vcpuSeconds", "memGiBSeconds", "diskGiBSeconds", "egressBytes", "computeUsd", "diskUsd", "egressUsd", "recordedAt"]
+    },
+    "CloudCostHistoryEntry": {
+      "title": "CloudCostHistoryEntry",
+      "description": "Monthly cloud spend snapshot for budget alerts",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "periodMonth": { "type": "string", "maxLength": 16 },
+        "costUsd": { "type": "number" },
+        "allowanceUsd": { "type": "number" },
+        "creditRemainingUsd": { "type": "number" },
+        "recordedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerId", "periodMonth", "costUsd", "allowanceUsd", "creditRemainingUsd", "recordedAt"]
+    },
+    "CloudOperationRecord": {
+      "title": "CloudOperationRecord",
+      "description": "Audit log for cloud machine lifecycle actions",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "machineId": { "type": "string", "maxLength": 128 },
+        "operationType": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["queued", "running", "succeeded", "failed"] },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerId", "operationType", "status", "createdAt"]
+    },
+    "CloudUserSettings": {
+      "title": "CloudUserSettings",
+      "description": "Cloud spend caps, auto-pause defaults, and remote session cleanup preferences",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "monthlySpendLimitUsd": { "type": "number" },
+        "warningThresholdPct": { "type": "number" },
+        "defaultAutoPauseSeconds": { "type": "number" },
+        "autoStopOnSessionClose": { "type": "boolean" },
+        "autoCleanupIdleMinutes": { "type": "number" },
+        "reusableSnapshotId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "monthlySpendLimitUsd", "warningThresholdPct", "defaultAutoPauseSeconds", "autoStopOnSessionClose", "autoCleanupIdleMinutes", "updatedAt"]
     }
   },
   "firestore": {
@@ -216,6 +346,34 @@
     "/users/{userId}/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/UserNotification" },
       "description": "User notifications"
+    },
+    "/users/{userId}/cloudProviders/{providerId}": {
+      "schema": { "$ref": "#/entities/CloudProviderConnection" },
+      "description": "Non-secret cloud provider metadata per user"
+    },
+    "/users/{userId}/cloudMachines/{machineId}": {
+      "schema": { "$ref": "#/entities/CloudMachineRecord" },
+      "description": "Synced cloud machine metadata per user"
+    },
+    "/users/{userId}/cloudSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CloudSessionRecord" },
+      "description": "Remote desktop session records per user"
+    },
+    "/users/{userId}/cloudUsage/{usageId}": {
+      "schema": { "$ref": "#/entities/CloudUsageRecord" },
+      "description": "Machine usage snapshots per user"
+    },
+    "/users/{userId}/cloudCostHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/CloudCostHistoryEntry" },
+      "description": "Monthly cloud spend history per user"
+    },
+    "/users/{userId}/cloudOperations/{operationId}": {
+      "schema": { "$ref": "#/entities/CloudOperationRecord" },
+      "description": "Cloud operation audit log per user"
+    },
+    "/users/{userId}/cloudUserSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/CloudUserSettings" },
+      "description": "Cloud cost-protection and lifecycle preferences per user"
     }
   }
 }

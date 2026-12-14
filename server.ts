@@ -1,11 +1,17 @@
 import crypto from 'node:crypto';
+import http from 'node:http';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createServer as createViteServer } from 'vite';
+import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import { adminAuth } from './server/firebaseAdmin.ts';
+import { createCloudRouter } from './server/cloudRoutes.ts';
+import { decryptProviderSecret, verifyAndConsumeVncTicket } from './server/cloudCrypto.ts';
+import { getProviderWithSecret } from './server/cloudStore.ts';
+import { instaboxProvider } from './server/cloud/instaboxProvider.ts';
 import {
   STATE_COOKIE_NAME,
   YT_SESSION_COOKIE_NAME,
@@ -450,11 +456,13 @@ app.post('/api/youtube/channels/videos', resolveWorkspaceOwner, async (req: Auth
   }
 });
 
+app.use('/api/cloud', createCloudRouter(resolveWorkspaceOwner));
+
 async function startServer() {
   const port = Number(process.env['PORT'] || 3000);
   if (process.env['NODE_ENV'] !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -466,7 +474,119 @@ async function startServer() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  const httpServer = http.createServer(app);
+  const desktopWss = new WebSocketServer({ noServer: true });
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    let pathname = '/';
+    let ticket = '';
+    try {
+      const parsed = new URL(req.url || '/', 'http://localhost');
+      pathname = parsed.pathname;
+      ticket = parsed.searchParams.get('ticket') || '';
+    } catch {
+      socket.destroy();
+      return;
+    }
+
+    if (pathname !== '/api/cloud/desktop-ws') {
+      return;
+    }
+
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const ticketPayload = verifyAndConsumeVncTicket(ticket);
+    if (!ticketPayload) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const providerRow = getProviderWithSecret(ticketPayload.ownerId, 'instabox');
+    if (!providerRow || providerRow.id !== ticketPayload.providerId) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    let apiKey: string;
+    try {
+      apiKey = decryptProviderSecret(providerRow.encryptedApiKey);
+    } catch {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    desktopWss.handleUpgrade(req, socket, head, (clientWs) => {
+      const upstreamWs = instaboxProvider.openVncSocket(apiKey, ticketPayload.machineId);
+      const pendingFrames: Array<{ data: RawData; isBinary: boolean }> = [];
+      let upstreamReady = false;
+
+      const pingInterval = setInterval(() => {
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.ping();
+        }
+        if (upstreamWs.readyState === WebSocket.OPEN) {
+          upstreamWs.ping();
+        }
+      }, 25_000);
+
+      const closeBoth = () => {
+        clearInterval(pingInterval);
+        if (clientWs.readyState === WebSocket.OPEN || clientWs.readyState === WebSocket.CONNECTING) {
+          clientWs.close();
+        }
+        if (upstreamWs.readyState === WebSocket.OPEN || upstreamWs.readyState === WebSocket.CONNECTING) {
+          upstreamWs.close();
+        }
+      };
+
+      upstreamWs.on('open', () => {
+        upstreamReady = true;
+        while (pendingFrames.length > 0) {
+          const item = pendingFrames.shift()!;
+          if (upstreamWs.readyState === WebSocket.OPEN) {
+            upstreamWs.send(item.data, { binary: item.isBinary });
+          }
+        }
+      });
+
+      upstreamWs.on('message', (data, isBinary) => {
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.send(data, { binary: isBinary });
+        }
+      });
+
+      clientWs.on('message', (data, isBinary) => {
+        // Server-side viewOnly enforcement: drop RFB KeyEvent (4), PointerEvent (5), ClientCutText (6)
+        if (ticketPayload.viewOnly && isBinary && Buffer.isBuffer(data) && data.length > 0) {
+          const msgType = data[0];
+          if (msgType === 4 || msgType === 5 || msgType === 6) {
+            return;
+          }
+        }
+        if (!upstreamReady || upstreamWs.readyState !== WebSocket.OPEN) {
+          if (pendingFrames.length < 64) {
+            pendingFrames.push({ data, isBinary });
+          }
+          return;
+        }
+        upstreamWs.send(data, { binary: isBinary });
+      });
+
+      upstreamWs.on('close', closeBoth);
+      upstreamWs.on('error', closeBoth);
+      clientWs.on('close', closeBoth);
+      clientWs.on('error', closeBoth);
+    });
+  });
+
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`ViewSync server listening on http://0.0.0.0:${port}`);
   });
 }

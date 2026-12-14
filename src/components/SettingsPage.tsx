@@ -12,6 +12,11 @@ import {
   Wifi,
 } from 'lucide-react';
 import type {
+  CloudCostHistoryEntry,
+  CloudMachineRecord,
+  CloudProviderPublic,
+  CloudSnapshotInfo,
+  CloudUserSettings,
   ConnectedChannel,
   GridLayoutId,
   UserProfile,
@@ -20,6 +25,7 @@ import type {
 import type { ResourcePreferences } from '../lib/resourceManager.ts';
 import type { NetworkConfig } from '../lib/networkManager.ts';
 import { YOUTUBE_QUALITY_PRESETS } from '../lib/youtubePlayerApi.ts';
+import { InstaBoxSettingsSection } from './InstaBoxSettingsSection.tsx';
 
 interface SettingsPageProps {
   profile: UserProfile | null;
@@ -29,6 +35,20 @@ interface SettingsPageProps {
   resourcePrefs: ResourcePreferences;
   networkConfig: NetworkConfig;
   activePlayerLimit: number;
+  cloudProvider: CloudProviderPublic | null;
+  cloudEncryptionPersistent: boolean;
+  cloudSettings: CloudUserSettings;
+  cloudSnapshots: CloudSnapshotInfo[];
+  cloudCostHistory: CloudCostHistoryEntry[];
+  cloudMachines: CloudMachineRecord[];
+  onRefreshCloud: () => Promise<void>;
+  onCloudSettingsUpdated: (next: CloudUserSettings) => void;
+  onSyncProviderMetaFirestore?: (provider: CloudProviderPublic | null) => void;
+  onCloudNotify: (type: 'success' | 'error' | 'info', text: string) => void;
+  onOpenCloudManager: () => void;
+  onOpenCreateCloudMachine: () => void;
+  onOpenRemoteDesktop: (machineId: string) => void;
+  onOpenDashboard: () => void;
   onSaveProfile: (displayName: string) => Promise<void>;
   onSaveSettings: (next: Omit<UserSettings, 'ownerId' | 'updatedAt'>) => Promise<void>;
   onUpdateResourcePrefs: (patch: Partial<ResourcePreferences>) => void;
@@ -50,6 +70,20 @@ export function SettingsPage({
   resourcePrefs,
   networkConfig,
   activePlayerLimit,
+  cloudProvider,
+  cloudEncryptionPersistent,
+  cloudSettings,
+  cloudSnapshots,
+  cloudCostHistory,
+  cloudMachines,
+  onRefreshCloud,
+  onCloudSettingsUpdated,
+  onSyncProviderMetaFirestore,
+  onCloudNotify,
+  onOpenCloudManager,
+  onOpenCreateCloudMachine,
+  onOpenRemoteDesktop,
+  onOpenDashboard,
   onSaveProfile,
   onSaveSettings,
   onUpdateResourcePrefs,
@@ -531,6 +565,24 @@ export function SettingsPage({
           </label>
         </div>
       </section>
+
+      {/* Cloud Infrastructure → InstaBox */}
+      <InstaBoxSettingsSection
+        provider={cloudProvider}
+        encryptionPersistent={cloudEncryptionPersistent}
+        cloudSettings={cloudSettings}
+        snapshots={cloudSnapshots}
+        costHistory={cloudCostHistory}
+        machines={cloudMachines}
+        onRefreshCloud={onRefreshCloud}
+        onSettingsUpdated={onCloudSettingsUpdated}
+        onSyncProviderMetaFirestore={onSyncProviderMetaFirestore}
+        onNotify={onCloudNotify}
+        onOpenCloudManager={onOpenCloudManager}
+        onOpenCreateMachine={onOpenCreateCloudMachine}
+        onOpenRemoteDesktop={onOpenRemoteDesktop}
+        onOpenDashboard={onOpenDashboard}
+      />
 
       {/* Privacy & Data Management */}
       <section className="bg-[#0B1328] border border-red-500/25 rounded-2xl p-5 space-y-4">

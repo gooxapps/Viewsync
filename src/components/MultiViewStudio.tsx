@@ -15,6 +15,7 @@ import {
   LayoutGrid,
   Maximize,
   Minimize,
+  MonitorPlay,
   Pause,
   PauseCircle,
   Play,
@@ -85,6 +86,7 @@ interface MultiViewStudioProps {
   onOpenLibrary: () => void;
   onOpenNetworkMonitor: () => void;
   onOpenSessionManager: () => void;
+  onOpenRemoteBrowser?: () => void;
   onAddQuickUrl: (url: string) => Promise<void>;
   onRequestDuplicateUrl: (url: string) => void;
   onDuplicateVideo?: (video: LibraryVideo) => void;
@@ -134,6 +136,7 @@ export function MultiViewStudio({
   onOpenLibrary,
   onOpenNetworkMonitor,
   onOpenSessionManager,
+  onOpenRemoteBrowser,
   onAddQuickUrl,
   onRequestDuplicateUrl,
   onDuplicateVideo,
@@ -935,6 +938,18 @@ export function MultiViewStudio({
             <CopyPlus className="w-3.5 h-3.5 text-cyan-400" />
             Add / Duplicate
           </button>
+
+          {onOpenRemoteBrowser && (
+            <button
+              type="button"
+              onClick={onOpenRemoteBrowser}
+              className="h-8 px-3 rounded-xl bg-[#0D162C] hover:bg-[#152244] border border-cyan-500/35 text-xs font-medium text-cyan-300 inline-flex items-center gap-1.5 whitespace-nowrap"
+              title="Open isolated InstaBox Linux Chromium Remote Desktop"
+            >
+              <MonitorPlay className="w-3.5 h-3.5 text-cyan-400" />
+              Cloud Browser
+            </button>
+          )}
 
           {!embedded && (
             <button

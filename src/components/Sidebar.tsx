@@ -2,11 +2,14 @@ import { useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Home,
   LayoutGrid,
+  MonitorPlay,
   PlaySquare,
   PlusCircle,
   Settings,
+  Terminal,
   Wifi,
   X,
 } from 'lucide-react';
@@ -21,6 +24,7 @@ interface SidebarProps {
   profile: UserProfile | null;
   systemHealthy: boolean;
   activePlayersCount: number;
+  runningCloudCount?: number;
   onUpgradeClick: () => void;
 }
 
@@ -30,6 +34,9 @@ const NAV_ITEMS: Array<{ id: PageId; label: string; icon: typeof Home }> = [
   { id: 'library', label: 'Library', icon: PlaySquare },
   { id: 'add-videos', label: 'Add Videos', icon: PlusCircle },
   { id: 'network', label: 'Network', icon: Wifi },
+  { id: 'cloud', label: 'Cloud Manager', icon: Cloud },
+  { id: 'remote-desktop', label: 'Remote Desktop', icon: MonitorPlay },
+  { id: 'sessions', label: 'Remote Sessions', icon: Terminal },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -41,6 +48,7 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
   activePlayersCount,
+  runningCloudCount = 0,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -143,6 +151,19 @@ export function Sidebar({
                     }
                   >
                     {activePlayersCount}
+                  </span>
+                )}
+                {item.id === 'cloud' && runningCloudCount > 0 && (
+                  <span
+                    className={
+                      isMini
+                        ? 'absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-400 text-[#060B18] text-[9px] font-bold font-mono-num flex items-center justify-center'
+                        : `ml-auto text-[10px] font-mono-num px-1.5 py-0.5 rounded ${
+                            active ? 'bg-blue-500/50 text-white' : 'bg-emerald-500/15 text-emerald-300'
+                          }`
+                    }
+                  >
+                    {runningCloudCount}
                   </span>
                 )}
               </button>

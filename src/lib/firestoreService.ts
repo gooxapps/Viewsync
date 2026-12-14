@@ -757,3 +757,51 @@ export async function deleteAllUserCollections(uid: string): Promise<void> {
     await deleteCollectionById(uid, col.id);
   }
 }
+
+export async function syncNonSecretCloudProviderMeta(
+  uid: string,
+  meta: {
+    id: string;
+    label: string;
+    keyPrefix: string;
+    scopes: string[];
+    orgName?: string;
+    planTier?: string;
+    status: 'connected' | 'error' | 'disconnected';
+  },
+): Promise<void> {
+  try {
+    const safeId = sanitizeDocId(meta.id);
+    const ref = doc(db, 'users', uid, 'cloudProviders', safeId);
+    const existing = await getDoc(ref);
+    if (!existing.exists()) {
+      await setDoc(ref, {
+        ownerId: uid,
+        providerType: 'instabox',
+        label: meta.label.slice(0, 80),
+        keyPrefix: meta.keyPrefix.slice(0, 32),
+        scopes: meta.scopes.slice(0, 12),
+        orgName: (meta.orgName || '').slice(0, 120),
+        planTier: (meta.planTier || '').slice(0, 40),
+        status: meta.status,
+        lastVerifiedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        label: meta.label.slice(0, 80),
+        keyPrefix: meta.keyPrefix.slice(0, 32),
+        scopes: meta.scopes.slice(0, 12),
+        orgName: (meta.orgName || '').slice(0, 120),
+        planTier: (meta.planTier || '').slice(0, 40),
+        status: meta.status,
+        lastVerifiedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // Non-blocking mirror: server-side encrypted store remains authoritative
+  }
+}
+

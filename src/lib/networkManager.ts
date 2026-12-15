@@ -371,7 +371,7 @@ export async function runNetworkSpeedTest(
     if (!resp.ok) {
       throw new Error(`Upload probe failed (HTTP ${resp.status})`);
     }
-    await resp.json();
+    await resp.text();
     const elapsedSec = Math.max((performance.now() - start) / 1000, 0.005);
     const mbps = Math.round(((size * 8) / elapsedSec / 1_000_000) * 100) / 100;
     ulSamples.push(mbps);

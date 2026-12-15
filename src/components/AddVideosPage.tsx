@@ -13,18 +13,13 @@ import {
   Tv2,
   Youtube,
 } from 'lucide-react';
-import { authFetch, readJsonResponse } from '../lib/firebase.ts';
+import {
+  resolveYouTubeUrlsWithFallback,
+  type ResolveApiItem,
+} from '../lib/youtubeFallback.ts';
 import { extractYouTubeVideoId, parseLinkTokens } from '../lib/youtubeUrl.ts';
 import type { LibraryVideo, VideoCollection } from '../types/viewsync.ts';
 import { ChannelSearchExplorer } from './ChannelSearchExplorer.tsx';
-
-interface ResolveApiItem {
-  input: string;
-  youtubeId: string | null;
-  status: 'resolved' | 'invalid_url' | 'private_or_unavailable' | 'non_embeddable';
-  reason?: string;
-  video?: Omit<LibraryVideo, 'ownerId' | 'createdAt' | 'updatedAt'>;
-}
 
 interface ImportReportItem {
   input: string;
@@ -109,15 +104,8 @@ export function AddVideosPage({
       const allResolved: ResolveApiItem[] = [];
       for (let i = 0; i < lines.length; i += BATCH_LIMIT) {
         const chunk = lines.slice(i, i + BATCH_LIMIT);
-        const resp = await authFetch('/api/videos/resolve', {
-          method: 'POST',
-          body: JSON.stringify({ urls: chunk }),
-        });
-        const data = await readJsonResponse<{ results?: ResolveApiItem[]; error?: string }>(resp);
-        if (!resp.ok || !data.results) {
-          throw new Error(data.error || 'Failed to validate YouTube links.');
-        }
-        allResolved.push(...data.results);
+        const results = await resolveYouTubeUrlsWithFallback(chunk);
+        allResolved.push(...results);
       }
 
       const toSave: Array<Omit<LibraryVideo, 'ownerId' | 'createdAt' | 'updatedAt'>> = [];

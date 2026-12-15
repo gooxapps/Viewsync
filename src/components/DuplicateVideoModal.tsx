@@ -7,7 +7,7 @@ import {
   Tv2,
   X,
 } from 'lucide-react';
-import { authFetch, readJsonResponse } from '../lib/firebase.ts';
+import { resolveYouTubeUrlsWithFallback } from '../lib/youtubeFallback.ts';
 import { extractYouTubeVideoId } from '../lib/youtubeUrl.ts';
 import type { LibraryVideo } from '../types/viewsync.ts';
 
@@ -90,24 +90,13 @@ export function DuplicateVideoModal({
     setResolveError(null);
     setResolvedVideo(null);
 
-    authFetch('/api/videos/resolve', {
-      method: 'POST',
-      body: JSON.stringify({ urls: [rawInput] }),
-    })
-      .then(async (resp) => {
-        const data = await readJsonResponse<{
-          results?: Array<{
-            status: string;
-            reason?: string;
-            video?: Omit<LibraryVideo, 'ownerId' | 'createdAt' | 'updatedAt'>;
-          }>;
-          error?: string;
-        }>(resp);
+    resolveYouTubeUrlsWithFallback([rawInput])
+      .then((results) => {
         if (cancelled) return;
-        if (!resp.ok || !data.results?.[0]) {
-          throw new Error(data.error || 'Could not resolve this YouTube link.');
+        const item = results[0];
+        if (!item) {
+          throw new Error('Could not resolve this YouTube link.');
         }
-        const item = data.results[0];
         if (!item.video) {
           throw new Error(item.reason || 'Video is unavailable, private, or invalid.');
         }

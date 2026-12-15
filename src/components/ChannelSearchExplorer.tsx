@@ -15,7 +15,10 @@ import {
   Users,
   Youtube,
 } from 'lucide-react';
-import { authFetch, readJsonResponse } from '../lib/firebase.ts';
+import {
+  fetchChannelVideosWithFallback,
+  searchYouTubeChannelsWithFallback,
+} from '../lib/youtubeFallback.ts';
 import type { LibraryVideo } from '../types/viewsync.ts';
 
 export interface ChannelSearchHit {
@@ -90,26 +93,11 @@ export function ChannelSearchExplorer({
     setLoadingVideos(true);
 
     try {
-      const resp = await authFetch('/api/youtube/channels/videos', {
-        method: 'POST',
-        body: JSON.stringify({
-          channelId: channel.channelId,
-          handle: channel.handle || undefined,
-          maxPages: 3,
-        }),
+      const data = await fetchChannelVideosWithFallback({
+        channelId: channel.channelId,
+        handle: channel.handle || undefined,
+        maxPages: 3,
       });
-      const data = await readJsonResponse<{
-        channel?: ChannelSearchHit | null;
-        videos?: Array<
-          Omit<ChannelVideoPayload, 'source'> & { source?: 'channel' | 'external' }
-        >;
-        nextContinuation?: string | null;
-        error?: string;
-      }>(resp);
-
-      if (!resp.ok || !data.videos) {
-        throw new Error(data.error || 'Could not load videos for this channel.');
-      }
 
       if (data.channel) {
         setSelectedChannel((prev) => ({
@@ -140,23 +128,12 @@ export function ChannelSearchExplorer({
     setLoadingMore(true);
     setVideosError(null);
     try {
-      const resp = await authFetch('/api/youtube/channels/videos', {
-        method: 'POST',
-        body: JSON.stringify({
-          channelId: selectedChannel.channelId,
-          handle: selectedChannel.handle || undefined,
-          continuation: nextContinuation,
-          maxPages: 3,
-        }),
+      const data = await fetchChannelVideosWithFallback({
+        channelId: selectedChannel.channelId,
+        handle: selectedChannel.handle || undefined,
+        continuation: nextContinuation,
+        maxPages: 3,
       });
-      const data = await readJsonResponse<{
-        videos?: Array<Omit<ChannelVideoPayload, 'source'>>;
-        nextContinuation?: string | null;
-        error?: string;
-      }>(resp);
-      if (!resp.ok || !data.videos) {
-        throw new Error(data.error || 'Failed to load additional videos.');
-      }
 
       const incoming: ChannelVideoPayload[] = data.videos.map((v) => ({
         ...v,
@@ -199,28 +176,19 @@ export function ChannelSearchExplorer({
       setHasSearched(true);
 
       try {
-        const resp = await authFetch(
-          `/api/youtube/channels/search?q=${encodeURIComponent(trimmed)}`,
-        );
-        const data = await readJsonResponse<{
-          channels?: ChannelSearchHit[];
-          error?: string;
-        }>(resp);
-        if (!resp.ok || !data.channels) {
-          throw new Error(data.error || 'Channel search failed.');
-        }
+        const channels = await searchYouTubeChannelsWithFallback(trimmed);
 
-        setChannelHits(data.channels);
+        setChannelHits(channels);
 
         // If the search directly resolved a single exact handle/URL or single hit, open it automatically
         if (
-          data.channels.length === 1 ||
-          (data.channels.length > 0 &&
+          channels.length === 1 ||
+          (channels.length > 0 &&
             (trimmed.startsWith('@') ||
               trimmed.startsWith('UC') ||
               trimmed.includes('youtube.com/')))
         ) {
-          await openChannelVideos(data.channels[0]);
+          await openChannelVideos(channels[0]);
         }
       } catch (err) {
         setSearchError(err instanceof Error ? err.message : 'Channel search failed.');

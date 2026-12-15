@@ -73,7 +73,22 @@ function extractReadableError(data: Record<string, unknown>, status: number): st
 }
 
 async function parseCloudJson<T>(resp: Response): Promise<T> {
-  const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawText = await resp.text();
+  let data: Record<string, unknown> = {};
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      if (!resp.ok) {
+        const msg =
+          resp.status === 404
+            ? 'Cloud API endpoint unavailable (HTTP 404). Make sure the ViewSync Node server is running.'
+            : `Unexpected non-JSON response from server (HTTP ${resp.status}).`;
+        throw new CloudClientError(resp.status, msg);
+      }
+      throw new CloudClientError(resp.status, 'Unexpected non-JSON response from cloud server.');
+    }
+  }
   if (!resp.ok) {
     throw new CloudClientError(resp.status, extractReadableError(data, resp.status), {
       code: typeof data['code'] === 'string' ? data['code'] : undefined,

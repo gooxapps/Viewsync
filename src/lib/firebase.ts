@@ -120,7 +120,10 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
     resp.status === 502 ||
     resp.status === 503 ||
     resp.status === 504 ||
-    (input.startsWith('/api/') && !contentType.includes('application/json') && resp.status !== 204);
+    (input.startsWith('/api/') &&
+      resp.status !== 404 &&
+      resp.status !== 204 &&
+      !contentType.includes('application/json'));
 
   if (isTransientProxyPage) {
     await new Promise((r) => setTimeout(r, 900));

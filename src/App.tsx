@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, updateProfile, type User } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { auth, authFetch, logOut, readJsonResponse, signInWithGoogle } from './lib/firebase.ts';
+import { resolveYouTubeUrlsWithFallback } from './lib/youtubeFallback.ts';
 import {
   addNotification,
   addVideosToCollection,
@@ -783,25 +784,16 @@ function ViewSyncWorkspace() {
   };
 
   const handleAddQuickUrlToStudio = async (rawUrl: string) => {
-    const resp = await authFetch('/api/videos/resolve', {
-      method: 'POST',
-      body: JSON.stringify({ urls: [rawUrl] }),
-    });
-    const data = await readJsonResponse<{
-      results?: Array<{
-        status: string;
-        reason?: string;
-        video?: Omit<LibraryVideo, 'ownerId' | 'createdAt' | 'updatedAt'>;
-      }>;
-      error?: string;
-    }>(resp);
-    if (!resp.ok || !data.results?.[0]) {
-      showBanner('error', data.error || 'Could not resolve YouTube URL.');
+    let item: Awaited<ReturnType<typeof resolveYouTubeUrlsWithFallback>>[number] | undefined;
+    try {
+      const results = await resolveYouTubeUrlsWithFallback([rawUrl]);
+      item = results[0];
+    } catch (err) {
+      showBanner('error', err instanceof Error ? err.message : 'Could not resolve YouTube URL.');
       return;
     }
-    const item = data.results[0];
-    if (!item.video) {
-      showBanner('error', item.reason || 'Video is unavailable or invalid.');
+    if (!item || !item.video) {
+      showBanner('error', item?.reason || 'Video is unavailable or invalid.');
       return;
     }
     if (user) {
